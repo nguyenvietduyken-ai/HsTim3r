@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>csTimer Pro - K_Love_Rubik V8</title>
+    <link href="https://fonts.cdnfonts.com/css/digital-7-mono" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { --bg: #000; --txt: #fff; --ready: #f00; }
+        body { background: var(--bg); background-size: cover; background-position: center; color: var(--txt); font-family: sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .overlay { position: absolute; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.5); z-index: 1; }
+        #header { background: rgba(20, 20, 20, 0.9); padding: 10px; border-bottom: 1px solid #444; z-index: 100; position: relative; }
+        .row { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 5px; }
+        select, button, input { background: #333; color: white; border: 1px solid #555; padding: 5px; border-radius: 4px; font-size: 11px; }
+        input[type="color"] { border: none; width: 22px; height: 22px; cursor: pointer; background: none; }
+        #scramble { padding: 10px; text-align: center; font-size: 1.1rem; color: #fff; z-index: 50; position: relative; text-shadow: 2px 2px 4px #000; min-height: 50px; font-weight: bold; }
+
+        /* CHỮ CHẠY DƯỚI SỐ - 16px */
+        .marquee-container { position: absolute; top: 50%; width: 100%; height: 30px; transform: translateY(-50%); overflow: hidden; z-index: 5; pointer-events: none; }
+        .marquee-inner { display: inline-block; white-space: nowrap; position: absolute; animation: marquee-move 12s linear infinite !important; }
+        @keyframes marquee-move { 0% { transform: translateX(100vw); } 100% { transform: translateX(-100%); } }
+        .author-text { font-size: 16px; font-weight: bold; display: block; }
+
+        /* LAYER SỐ */
+        #timer-container { flex: 1; display: flex; justify-content: center; align-items: center; cursor: pointer; position: relative; z-index: 20; }
+        .display-main { line-height: 1; text-align: center; font-size: clamp(80px, 30vw, 200px); text-shadow: 0px 0px 20px rgba(0,0,0,1); position: relative; z-index: 25; color: var(--txt); }
+        #timer { font-family: 'Digital-7 Mono', sans-serif; display: block; }
+        #solve-text { display: none; font-family: 'Dancing Script', cursive; }
+        .is-solving #timer { display: none; }
+        .is-solving #solve-text { display: block; }
+        .is-ready { color: var(--ready) !important; -webkit-text-fill-color: var(--ready) !important; }
+
+        .rgb-mode { background: linear-gradient(to right, red, orange, yellow, green, cyan, blue, violet); background-size: 400% 400%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; animation: rgb-anim 5s linear infinite !important; }
+        @keyframes rgb-anim { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+
+        #stats-bar { background: rgba(10,10,10,0.9); height: 140px; display: flex; border-top: 2px solid #444; z-index: 100; position: relative; }
+        .history { flex: 1; overflow-y: auto; padding: 10px; border-right: 1px solid #333; font-family: monospace; font-size: 13px; }
+        .summary { flex: 1; padding: 10px; font-size: 13px; }
+        .record { display: flex; justify-content: space-between; border-bottom: 1px solid #222; }
+    </style>
+</head>
+<body>
+    <div class="overlay"></div>
+    <div id="header">
+        <div class="row">
+            <select id="cube-type" onchange="newScramble()">
+                <option value="33">3x3x3</option>
+                <option value="22">2x2x2</option>
+                <option value="44">4x4x4</option>
+                <option value="55">5x5x5</option>
+                <option value="sq1">Square-1</option>
+                <option value="pyra">Pyraminx</option>
+                <option value="skewb">Skewb</option>
+                <option value="clock">Clock</option>
+            </select>
+            <label><input type="checkbox" id="rgb-check" onchange="applyStyles()"> RGB</label>
+            <input type="color" id="color-picker" value="#ffffff" oninput="applyStyles()">
+            <label><input type="checkbox" id="hide-timer" checked> "SOLVE"</label>
+        </div>
+        <div class="row">
+            <span>Nền: <input type="file" id="bg-upload" accept="image/*" onchange="changeBg(this)"></span>
+            <button onclick="newScramble()">Scram mới</button>
+            <button onclick="resetAll()" style="background:#555">Reset</button>
+        </div>
+    </div>
+
+    <div class="marquee-container">
+        <div class="marquee-inner">
+            <span id="author-text" class="author-text">@ 2026 make by k_love_rubik</span>
+        </div>
+    </div>
+
+    <div id="scramble">Generating...</div>
+
+    <div id="timer-container">
+        <div id="timer" class="display-main">0.00</div>
+        <div id="solve-text" class="display-main">Solve</div>
+    </div>
+
+    <div id="stats-bar">
+        <div class="history" id="history-list"></div>
+        <div class="summary">
+            <div>BEST: <b id="stat-best">--</b></div>
+            <div>AO5: <b id="stat-ao5">--</b></div>
+            <button onclick="clearHistory()" style="margin-top:10px; background:#800; color:white; border:none; padding:5px; width:100%; border-radius:5px;">Xóa lịch sử</button>
+        </div>
+    </div>
+
+    <script>
+        const timerEle = document.getElementById('timer');
+        const solveEle = document.getElementById('solve-text');
+        const authorEle = document.getElementById('author-text');
+        const rgbCheck = document.getElementById('rgb-check');
+        const colorPicker = document.getElementById('color-picker');
+        const container = document.getElementById('timer-container');
+        const scrambleEle = document.getElementById('scramble');
+        const cubeType = document.getElementById('cube-type');
+        
+        let times = JSON.parse(localStorage.getItem('cs_rgb_times')) || [];
+        let running = false, ready = false, holdT, startT, interval;
+
+        function applyStyles() {
+            const isRGB = rgbCheck.checked;
+            const chosenColor = colorPicker.value;
+            localStorage.setItem('cs_rgb_enabled', isRGB);
+            localStorage.setItem('cs_custom_color', chosenColor);
+            document.documentElement.style.setProperty('--txt', chosenColor);
+            [timerEle, solveEle, authorEle].forEach(el => {
+                isRGB ? el.classList.add('rgb-mode') : el.classList.remove('rgb-mode');
+            });
+        }
+
+        if(localStorage.getItem('cs_custom_color')) colorPicker.value = localStorage.getItem('cs_custom_color');
+        if(localStorage.getItem('cs_rgb_enabled') === 'true') rgbCheck.checked = true;
+        applyStyles();
+
+        function changeBg(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    document.body.style.backgroundImage = `url('${e.target.result}')`;
+                    localStorage.setItem('cs_custom_bg', e.target.result);
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+        if(localStorage.getItem('cs_custom_bg')) document.body.style.backgroundImage = `url('${localStorage.getItem('cs_custom_bg')}')`;
+
+        function newScramble() {
+            const type = cubeType.value;
+            const moves = ["U", "D", "L", "R", "F", "B"];
+            const modifiers = ["", "'", "2"];
+            let len = 20;
+            if(type === '22') len = 10;
+            if(type === '44') len = 40;
+            if(type === '55') len = 60;
+            
+            let res = [];
+            let lastMove = "";
+
+            for (let i = 0; i < len; i++) {
+                let move = moves[Math.floor(Math.random() * moves.length)];
+                if (move === lastMove) { i--; continue; }
+                let mod = modifiers[Math.floor(Math.random() * modifiers.length)];
+                res.push(move + mod);
+                lastMove = move;
+            }
+            scrambleEle.innerText = res.join(" ");
+        }
+
+        function triggerDown() {
+            if(running) {
+                clearInterval(interval); running = false;
+                container.classList.remove('is-solving');
+                times.push(parseFloat(timerEle.innerText));
+                localStorage.setItem('cs_rgb_times', JSON.stringify(times));
+                updateUI(); newScramble();
+            } else {
+                timerEle.classList.add('is-ready');
+                solveEle.classList.add('is-ready');
+                holdT = setTimeout(() => { ready = true; timerEle.innerText = "0.00"; }, 300);
+            }
+        }
+
+        function triggerUp() {
+            clearTimeout(holdT);
+            timerEle.classList.remove('is-ready');
+            solveEle.classList.remove('is-ready');
+            if(ready && !running) {
+                ready = false; running = true;
+                startT = Date.now();
+                if(document.getElementById('hide-timer').checked) container.classList.add('is-solving');
+                interval = setInterval(() => { timerEle.innerText = ((Date.now() - startT)/1000).toFixed(2); }, 10);
+            }
+        }
+
+        container.addEventListener('touchstart', (e)=>{ e.preventDefault(); triggerDown(); });
+        container.addEventListener('touchend', (e)=>{ e.preventDefault(); triggerUp(); });
+        window.onkeydown = (e) => { if(e.code==='Space') { e.preventDefault(); if(!ready) triggerDown(); }};
+        window.onkeyup = (e) => { if(e.code==='Space') triggerUp(); };
+
+        function updateUI() {
+            document.getElementById('history-list').innerHTML = times.slice().reverse().map((t,i)=>`<div class="record">#${times.length-i} <span>${t.toFixed(2)}s</span></div>`).join('');
+            if(times.length > 0) document.getElementById('stat-best').innerText = Math.min(...times).toFixed(2);
+            if(times.length >= 5) {
+                let a5 = times.slice(-5).sort((a,b)=>a-b).slice(1,4);
+                document.getElementById('stat-ao5').innerText = ((a5[0]+a5[1]+a5[2])/3).toFixed(2);
+            }
+        }
+        function resetAll() { localStorage.clear(); location.reload(); }
+        function clearHistory() { if(confirm("Xóa?")) { times=[]; localStorage.removeItem('cs_rgb_times'); updateUI(); }}
+
+        newScramble(); updateUI();
+    </script>
+</body>
+</html>
+
